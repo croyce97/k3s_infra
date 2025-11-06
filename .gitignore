@@ -3,3 +3,8 @@
 *.tfstate.backup
 .terraform.lock.hcl
 plan.tfplan
+
+*.pem
+
+.vscode/
+.DS_Store
