@@ -1,0 +1,74 @@
+- name: Configure K3s Server
+  hosts: k3s_server
+  become: true
+  tasks:
+    - name: Install basic packages
+      package:
+        name:
+          - curl
+          - jq
+          - apt-transport-https
+        state: present
+
+    - name: Install K3s server (set K3S_KUBECONFIG_MODE=644)
+      shell: |
+        curl -sfL https://get.k3s.io | K3S_KUBECONFIG_MODE={{ k3s_kubeconfig_mode | default('644') }} sh -
+      args:
+        creates: /etc/systemd/system/k3s.service
+
+    - name: Read node token from the K3s server
+      slurp:
+        src: /var/lib/rancher/k3s/server/node-token
+      register: k3s_token_raw
+
+    - name: Store decoded token as a fact
+      set_fact:
+        k3s_token: "{{ k3s_token_raw.content | b64decode | trim }}"
+
+    - name: Share token and private IP with the agent hosts
+      add_host:
+        name: "server"
+        k3s_token: "{{ k3s_token }}"
+        private_ip: "{{ private_ip }}"
+      when: private_ip is defined
+
+    - name: Set kubeconfig file permission (allow SCP access)
+      file:
+        path: /etc/rancher/k3s/k3s.yaml
+        mode: "0644"
+
+    - name: Wait for K3s API to become available
+      wait_for:
+        host: "{{ private_ip }}"
+        port: 6443
+        delay: 5
+        timeout: 120
+
+
+- name: Configure K3s Agent and Join Cluster
+  hosts: k3s_agent
+  become: true
+  tasks:
+    - name: Install basic packages
+      package:
+        name:
+          - curl
+          - jq
+          - apt-transport-https
+        state: present
+
+    - name: Verify token and private IP are received from the server
+      assert:
+        that:
+          - hostvars['server']['k3s_token'] is defined
+          - hostvars['server']['private_ip'] is defined
+        fail_msg: "Missing k3s_token or private_ip from the server."
+
+    - name: Join K3s agent to the cluster
+      shell: |
+        export K3S_URL="https://{{ hostvars['server']['private_ip'] }}:6443"
+        export K3S_TOKEN="{{ hostvars['server']['k3s_token'] }}"
+        export K3S_NODE_NAME="{{ inventory_hostname }}"
+        curl -sfL https://get.k3s.io | sh -
+      args:
+        creates: /etc/systemd/system/k3s-agent.service
