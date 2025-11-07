@@ -1,0 +1,55 @@
+stages:
+  - setup
+  - apply
+  - output
+
+variables:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  AWS_DEFAULT_REGION: "us-east-1"
+  TF_WORKSPACE: "default"
+
+default:
+  tags: ["gitlab-runner"]        # tag runner shell của bạn
+  before_script:
+    - cd k3s-terraform
+    - terraform --version
+    - aws sts get-caller-identity
+
+cache:
+  key: "$CI_PROJECT_PATH_SLUG"
+  paths:
+    - k3s-terraform/.terraform/
+    - k3s-terraform/.terraform.lock.hcl
+  policy: pull-push
+
+# --- Gộp init + validate ---
+setup:
+  stage: setup
+  script:
+    - echo "🧩 Initializing Terraform backend..."
+    - terraform init -input=false
+    - echo "✅ Validating Terraform configuration..."
+    - terraform validate
+
+# --- Apply thủ công ---
+apply:
+  stage: apply
+  when: manual
+  allow_failure: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - echo "🚀 Applying Terraform changes..."
+    - terraform init -input=false
+    - terraform plan -out=tfplan
+    - terraform apply -auto-approve tfplan
+
+# --- In output ---
+output:
+  stage: output
+  needs: ["apply"]
+  script:
+    - echo "📦 Terraform outputs:"
+    - terraform init -input=false
+    - terraform output

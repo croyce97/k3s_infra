@@ -1,0 +1,24 @@
+plugin: amazon.aws.aws_ec2
+regions:
+  - us-east-1
+
+# Chỉ lấy các EC2 bạn vừa tạo
+filters:
+  "tag:Project": "canhnq-lab"
+
+# Ưu tiên đặt hostname theo PUBLIC IP (có thể SSH trực tiếp)
+hostnames:
+  - ip-address         # public IP
+  - dns-name           # public DNS
+  - tag:Name
+
+# Gắn thêm biến tiện dùng trong playbook
+compose:
+  ansible_host: public_ip_address
+  private_ip: private_ip_address
+
+groups:
+  k3s_server: tags.Role == 'k3s_server'
+  k3s_agent: tags.Role == 'k3s_agent'
+
+strict: False

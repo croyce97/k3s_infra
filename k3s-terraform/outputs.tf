@@ -1,19 +1,19 @@
-output "instance_ids" {
-  description = "IDs of EC2 instances."
-  value       = aws_instance.nodes[*].id
+output "k3s_server_public_ip" {
+  value       = aws_instance.k3s_server.public_ip
+  description = "Public IP of the k3s server"
 }
 
-output "public_ips" {
-  description = "Public IPs of EC2 instances."
-  value       = aws_instance.nodes[*].public_ip
+output "k3s_server_private_ip" {
+  value       = aws_instance.k3s_server.private_ip
+  description = "Private IP of the k3s server"
 }
 
-output "private_ips" {
-  description = "Private IPs of EC2 instances."
-  value       = aws_instance.nodes[*].private_ip
+output "k3s_agents_public_ips" {
+  value       = [for i in aws_instance.k3s_agent : i.public_ip]
+  description = "Public IPs of k3s agents"
 }
 
-output "security_group_id" {
-  description = "Security group ID used by nodes."
-  value       = aws_security_group.nodes.id
+output "k3s_agents_private_ips" {
+  value       = [for i in aws_instance.k3s_agent : i.private_ip]
+  description = "Private IPs of k3s agents"
 }

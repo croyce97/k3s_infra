@@ -6,6 +6,7 @@ locals {
   }
 }
 
+# ---------------- Network ----------------
 resource "aws_vpc" "this" {
   cidr_block           = "10.0.0.0/16"
   enable_dns_support   = true
@@ -42,11 +43,13 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
+# ---------------- Security ----------------
 resource "aws_security_group" "nodes" {
   name        = "${local.name_prefix}-node-sg"
-  description = "Security group for EC2 nodes"
+  description = "Security group for K3s nodes"
   vpc_id      = aws_vpc.this.id
 
+  # SSH from your IP/CIDR
   ingress {
     description = "SSH"
     from_port   = 22
@@ -55,13 +58,23 @@ resource "aws_security_group" "nodes" {
     cidr_blocks = [var.allowed_ssh_cidr]
   }
 
+  # K3s API server traffic inside VPC
   ingress {
-    description = "Control-plane (TCP 6443) within VPC"
+    description = "K3s server API (6443) within VPC"
     from_port   = 6443
     to_port     = 6443
     protocol    = "tcp"
     cidr_blocks = [aws_vpc.this.cidr_block]
   }
+
+  # (Optional) NodePort range if bạn cần expose service qua nodeport
+  # ingress {
+  #   description = "K8s NodePort range"
+  #   from_port   = 30000
+  #   to_port     = 32767
+  #   protocol    = "tcp"
+  #   cidr_blocks = [aws_vpc.this.cidr_block]
+  # }
 
   egress {
     from_port   = 0
@@ -73,6 +86,7 @@ resource "aws_security_group" "nodes" {
   tags = merge(local.tags, { Name = "${local.name_prefix}-node-sg" })
 }
 
+# ---------------- AMI ----------------
 data "aws_ami" "ubuntu_2204" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
@@ -87,10 +101,37 @@ data "aws_ami" "ubuntu_2204" {
   }
 }
 
-resource "aws_instance" "nodes" {
-  count                       = var.instance_count
+# ---------------- EC2: K3s Server ----------------
+resource "aws_instance" "k3s_server" {
   ami                         = data.aws_ami.ubuntu_2204.id
-  instance_type               = var.instance_type
+  instance_type               = var.server_instance_type
+  subnet_id                   = aws_subnet.public[0].id
+  vpc_security_group_ids      = [aws_security_group.nodes.id]
+  key_name                    = var.ssh_key_name
+  associate_public_ip_address = true
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  tags = merge(
+    local.tags,
+    {
+      Name  = "${local.name_prefix}-ec2-server"
+      Role  = "k3s_server"
+    }
+  )
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# ---------------- EC2: K3s Agents ----------------
+resource "aws_instance" "k3s_agent" {
+  count                       = var.agent_count
+  ami                         = data.aws_ami.ubuntu_2204.id
+  instance_type               = var.agent_instance_type
   subnet_id                   = aws_subnet.public[count.index % length(aws_subnet.public)].id
   vpc_security_group_ids      = [aws_security_group.nodes.id]
   key_name                    = var.ssh_key_name
@@ -100,7 +141,13 @@ resource "aws_instance" "nodes" {
     http_tokens = "required"
   }
 
-  tags = merge(local.tags, { Name = "${local.name_prefix}-ec2-${count.index + 1}" })
+  tags = merge(
+    local.tags,
+    {
+      Name  = "${local.name_prefix}-ec2-agent-${count.index + 1}"
+      Role  = "k3s_agent"
+    }
+  )
 
   lifecycle {
     create_before_destroy = true

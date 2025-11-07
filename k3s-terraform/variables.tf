@@ -1,13 +1,13 @@
 variable "aws_region" {
-  description = "AWS region to deploy into."
   type        = string
+  description = "AWS region"
   default     = "us-east-1"
 }
 
-variable "ssh_key_name" {
-  description = "Existing EC2 key pair name for SSH."
-  type        = string
-  default     = "WEB_APP"
+variable "public_subnet_count" {
+  type        = number
+  description = "Number of public subnets (1-3)"
+  default     = 2
 }
 
 variable "allowed_ssh_cidr" {
@@ -16,20 +16,29 @@ variable "allowed_ssh_cidr" {
   default     = "0.0.0.0/0"
 }
 
-variable "instance_type" {
-  description = "EC2 instance type."
+
+variable "ssh_key_name" {
+  description = "Existing EC2 key pair name for SSH."
   type        = string
+  default     = "WEB_APP"
+}
+
+
+
+variable "server_instance_type" {
+  type        = string
+  description = "EC2 type for k3s server"
   default     = "t3.small"
 }
 
-variable "instance_count" {
-  description = "Number of EC2 instances to launch."
-  type        = number
-  default     = 2
+variable "agent_instance_type" {
+  type        = string
+  description = "EC2 type for k3s agents"
+  default     = "t3.small"
 }
 
-variable "public_subnet_count" {
-  description = "Number of public subnets to create."
+variable "agent_count" {
   type        = number
+  description = "Number of k3s agent nodes"
   default     = 2
 }
